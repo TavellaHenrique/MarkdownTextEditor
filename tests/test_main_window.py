@@ -1,6 +1,6 @@
 import pytest
 from PySide6.QtCore import QSettings, QUrl
-from PySide6.QtWidgets import QApplication, QMenu, QMessageBox
+from PySide6.QtWidgets import QApplication, QMenu, QMessageBox, QPlainTextEdit
 
 from markdown_editor.document_controller import DocumentController
 from markdown_editor.file_manager import FileManager
@@ -786,3 +786,102 @@ def test_settings_dialog_placeholder_signal_updates_main_window(
         )
         == new_placeholder
     )
+
+
+def test_word_wrap_is_disabled_by_default(main_window):
+    """Verify that word wrapping is disabled by default."""
+    assert main_window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+
+
+def test_word_wrap_action_exists_with_correct_shortcut(main_window):
+    """Verify that the Word Wrap action exists in the View menu."""
+    view_menu = _get_menu(main_window, "View")
+
+    word_wrap_action = next(
+        action for action in view_menu.actions() if action.text().replace("&", "") == "Word Wrap"
+    )
+
+    assert word_wrap_action.shortcut().toString() == "Alt+Z"
+    assert word_wrap_action.isCheckable()
+
+
+def test_word_wrap_action_toggles_editor_mode(main_window):
+    """Verify that toggling Word Wrap changes the editor wrapping mode."""
+    view_menu = _get_menu(main_window, "View")
+
+    word_wrap_action = next(
+        action for action in view_menu.actions() if action.text().replace("&", "") == "Word Wrap"
+    )
+
+    word_wrap_action.trigger()
+
+    assert word_wrap_action.isChecked()
+    assert main_window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+
+    word_wrap_action.trigger()
+
+    assert not word_wrap_action.isChecked()
+    assert main_window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+
+
+def test_word_wrap_setting_is_persisted(main_window):
+    """Verify that the Word Wrap preference is persisted."""
+    view_menu = _get_menu(main_window, "View")
+
+    word_wrap_action = next(
+        action for action in view_menu.actions() if action.text().replace("&", "") == "Word Wrap"
+    )
+
+    word_wrap_action.trigger()
+
+    assert (
+        main_window.settings_manager.get(
+            "editor/word_wrap",
+            value_type=bool,
+        )
+        is True
+    )
+
+    word_wrap_action.trigger()
+
+    assert (
+        main_window.settings_manager.get(
+            "editor/word_wrap",
+            value_type=bool,
+        )
+        is False
+    )
+
+
+def test_main_window_restores_enabled_word_wrap(qtbot, settings_manager):
+    """Verify that the enabled Word Wrap preference is restored."""
+    settings_manager.set("editor/word_wrap", True)
+
+    window = MainWindow(settings_manager=settings_manager)
+    qtbot.addWidget(window)
+
+    view_menu = _get_menu(window, "View")
+
+    word_wrap_action = next(
+        action for action in view_menu.actions() if action.text().replace("&", "") == "Word Wrap"
+    )
+
+    assert word_wrap_action.isChecked()
+    assert window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+
+
+def test_main_window_restores_disabled_word_wrap(qtbot, settings_manager):
+    """Verify that disabled Word Wrap is restored from settings."""
+    settings_manager.set("editor/word_wrap", False)
+
+    window = MainWindow(settings_manager=settings_manager)
+    qtbot.addWidget(window)
+
+    view_menu = _get_menu(window, "View")
+
+    word_wrap_action = next(
+        action for action in view_menu.actions() if action.text().replace("&", "") == "Word Wrap"
+    )
+
+    assert not word_wrap_action.isChecked()
+    assert window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap

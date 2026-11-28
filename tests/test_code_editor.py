@@ -1,5 +1,6 @@
 import pytest
 from PySide6.QtGui import QTextCursor
+from PySide6.QtWidgets import QPlainTextEdit
 
 from markdown_editor.code_editor import CodeEditor
 
@@ -613,3 +614,63 @@ def test_set_font_size_respects_minimum(qtbot):
     editor.set_font_size(CodeEditor.MIN_FONT_SIZE - 10)
 
     assert editor.font_size == CodeEditor.MIN_FONT_SIZE
+
+
+def test_editor_word_wrap_can_be_enabled(qtbot):
+    """Verify that visual word wrapping can be enabled."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+
+    editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+
+    assert editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+
+
+def test_editor_word_wrap_can_be_disabled(qtbot):
+    """Verify that visual word wrapping can be disabled."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+
+    editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.NoWrap)
+
+    assert editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+
+
+def test_editor_word_wrap_does_not_modify_document(qtbot):
+    """Verify that visual wrapping does not insert line breaks into the document."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+
+    original_text = "This is a very long line that should wrap visually."
+    editor.setPlainText(original_text)
+
+    editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+
+    assert editor.toPlainText() == original_text
+    assert editor.blockCount() == 1
+
+
+def test_editor_word_wrap_reflows_when_resized(qtbot):
+    """Verify that wrapped lines reflow when the editor width changes."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+
+    editor.setLineWrapMode(QPlainTextEdit.LineWrapMode.WidgetWidth)
+    editor.setPlainText("word " * 100)
+
+    editor.resize(200, 300)
+    editor.show()
+    qtbot.waitExposed(editor)
+
+    qtbot.waitUntil(lambda: editor.document().firstBlock().layout().lineCount() > 1)
+
+    narrow_line_count = editor.document().firstBlock().layout().lineCount()
+
+    editor.resize(800, 300)
+
+    qtbot.waitUntil(lambda: editor.document().firstBlock().layout().lineCount() < narrow_line_count)
+
+    wide_line_count = editor.document().firstBlock().layout().lineCount()
+
+    assert narrow_line_count > wide_line_count
+    assert editor.blockCount() == 1
