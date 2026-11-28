@@ -1,4 +1,5 @@
 import pytest
+from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import QPlainTextEdit
 
@@ -674,3 +675,58 @@ def test_editor_word_wrap_reflows_when_resized(qtbot):
 
     assert narrow_line_count > wide_line_count
     assert editor.blockCount() == 1
+
+
+@pytest.mark.parametrize(
+    "key",
+    [Qt.Key.Key_Return, Qt.Key.Key_Enter],
+)
+@pytest.mark.parametrize(
+    "modifier",
+    [Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.ShiftModifier],
+)
+def test_enter_keys_insert_real_line_breaks(qtbot, key, modifier):
+    """Verify that Enter and Shift+Enter create real document blocks."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("First line")
+    editor.show()
+
+    cursor = editor.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+    editor.setTextCursor(cursor)
+
+    qtbot.keyClick(editor, key, modifier)
+
+    assert editor.toPlainText() == "First line\n"
+    assert editor.blockCount() == 2
+
+
+def test_shift_enter_supports_undo_and_redo(qtbot):
+    """Verify that Shift+Enter participates correctly in undo and redo."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("First line")
+    editor.show()
+
+    cursor = editor.textCursor()
+    cursor.movePosition(QTextCursor.MoveOperation.End)
+    editor.setTextCursor(cursor)
+
+    qtbot.keyClick(
+        editor,
+        Qt.Key.Key_Return,
+        Qt.KeyboardModifier.ShiftModifier,
+    )
+
+    assert editor.blockCount() == 2
+
+    editor.undo()
+
+    assert editor.toPlainText() == "First line"
+    assert editor.blockCount() == 1
+
+    editor.redo()
+
+    assert editor.toPlainText() == "First line\n"
+    assert editor.blockCount() == 2

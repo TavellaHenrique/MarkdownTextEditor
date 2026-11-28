@@ -4,6 +4,7 @@ import unicodedata
 from PySide6.QtCore import QRect, QSize, Qt
 from PySide6.QtGui import (
     QColor,
+    QKeyEvent,
     QPainter,
     QPalette,
     QTextCursor,
@@ -983,3 +984,17 @@ class CodeEditor(QPlainTextEdit):
         )
 
         self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
+
+    def keyPressEvent(self, event: QKeyEvent) -> None:
+        """Handle keyboard input while standardizing manual line breaks."""
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
+        ):
+            cursor = self.textCursor()
+            cursor.insertBlock()
+            self.setTextCursor(cursor)
+            event.accept()
+            return
+
+        super().keyPressEvent(event)
