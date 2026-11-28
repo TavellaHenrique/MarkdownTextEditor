@@ -763,3 +763,58 @@ def test_shift_enter_supports_undo_and_redo(qtbot):
 
     assert editor.toPlainText() == "First line\n"
     assert editor.blockCount() == 2
+
+
+def test_insert_task_list_converts_selected_lines(qtbot):
+    """Convert selected lines and existing list items into unchecked tasks."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("First task\n2. Second task\n- [x] Completed")
+
+    cursor = editor.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    editor.setTextCursor(cursor)
+
+    editor.insert_task_list()
+
+    assert editor.toPlainText() == "- [ ] First task\n- [ ] Second task\n- [ ] Completed"
+
+
+def test_insert_task_list_prompts_for_count(qtbot, monkeypatch):
+    """Insert empty task list placeholders when there is no selection."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    monkeypatch.setattr(
+        "markdown_editor.code_editor.QInputDialog.getInt",
+        lambda *args, **kwargs: (2, True),
+    )
+
+    editor.insert_task_list()
+
+    assert editor.toPlainText() == "- [ ] \n- [ ] "
+
+
+def test_toggle_task_completion_marks_plain_line(qtbot):
+    """Convert a plain line to a completed task."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("Review implementation")
+
+    editor.toggle_task_completion()
+
+    assert editor.toPlainText() == "- [x] Review implementation"
+
+
+def test_toggle_task_completion_switches_selected_tasks(qtbot):
+    """Toggle completion status on selected task lines."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("- [x] Finished\n- [ ] Pending")
+
+    cursor = editor.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    editor.setTextCursor(cursor)
+
+    editor.toggle_task_completion()
+
+    assert editor.toPlainText() == "- [ ] Finished\n- [x] Pending"

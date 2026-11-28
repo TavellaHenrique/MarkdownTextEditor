@@ -139,3 +139,50 @@ def test_extract_headings_preserves_inline_formatting():
     assert result == [
         DocumentHeading(2, "Important topic", 1),
     ]
+
+
+@pytest.mark.parametrize(
+    ("task_marker", "expected_symbol"),
+    [("[ ]", "☐"), ("[x]", "☑"), ("[X]", "☑")],
+)
+def test_convert_task_list_to_checkbox_html(parser, task_marker, expected_symbol):
+    """Render task markers as checkbox symbols with the correct completion state."""
+    result = parser.to_html(f"- {task_marker} Task")
+
+    expected_class = (
+        "task-list-checkbox task-list-checkbox-checked"
+        if expected_symbol == "☑"
+        else "task-list-checkbox"
+    )
+    assert f'<span class="{expected_class}">{expected_symbol}</span>' in result
+    assert 'class="task-list"' in result
+    assert 'class="task-list-item"' in result
+    assert "Task</li>" in result
+
+
+def test_convert_nested_task_list_and_inline_formatting(parser):
+    """Preserve nested task structure and inline formatting in preview."""
+    result = parser.to_html("- [ ] **Parent**\n  - [x] *Nested*")
+
+    assert result.count("☐") + result.count("☑") == 2
+    assert "☐" in result
+    assert "☑" in result
+    assert "<strong>Parent</strong>" in result
+    assert "<em>Nested</em>" in result
+    assert result.count('<ul class="task-list">') == 2
+
+
+def test_checkbox_marker_in_paragraph_is_not_rendered_as_task(parser):
+    """Keep checkbox-like markers outside list items as ordinary paragraph text."""
+    result = parser.to_html("[ ] This is ordinary paragraph text")
+
+    assert "[ ] This is ordinary paragraph text" in result
+    assert "task-list-checkbox" not in result
+
+
+def test_render_empty_task_items(parser):
+    """Render checkbox symbols for empty task list items."""
+    result = parser.to_html("- [ ] \n- [x] ")
+
+    assert '<span class="task-list-checkbox">☐</span>' in result
+    assert '<span class="task-list-checkbox task-list-checkbox-checked">☑</span>' in result

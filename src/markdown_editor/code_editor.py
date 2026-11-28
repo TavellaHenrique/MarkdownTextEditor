@@ -939,11 +939,90 @@ class CodeEditor(QPlainTextEdit):
         if not stripped:
             return ""
 
-        match = re.match(r"^(?:\d+\.|\*|-)\s*(.*)$", stripped)
+        match = re.match(r"^(?:\d+[.)]|[*+-])\s*(?:\[[ xX]\]\s*)?(.*)$", stripped)
         if match:
             return match.group(1).strip()
 
         return stripped
+
+    def insert_task_list(self) -> None:
+        """Convert selected lines to task items or insert a prompted task list."""
+        cursor = self.textCursor()
+
+        if cursor.hasSelection():
+            selected_text = self._get_text_range(
+                cursor.selectionStart(),
+                cursor.selectionEnd(),
+            )
+            lines = [line.rstrip() for line in selected_text.splitlines()]
+            if lines and any(line.strip() for line in lines):
+                normalized_lines = [
+                    self._normalize_list_item(line) for line in lines if line.strip()
+                ]
+                cursor.insertText("\n".join(f"- [ ] {line}" for line in normalized_lines))
+                return
+
+        item_count, confirmed = QInputDialog.getInt(
+            self,
+            "Task List",
+            "How many tasks should the list contain?",
+            3,
+            1,
+            100,
+            1,
+        )
+
+        if confirmed:
+            self._insert_list_lines(item_count, lambda _index: "- [ ] ")
+
+    def toggle_task_completion(self) -> None:
+        """Toggle task completion on the current line or selected lines."""
+        cursor = self.textCursor()
+        start_block = self.document().findBlock(cursor.selectionStart())
+        end_position = cursor.selectionEnd() if cursor.hasSelection() else cursor.position()
+        end_block = self.document().findBlock(end_position)
+
+        blocks = []
+        block = start_block
+        while block.isValid():
+            blocks.append(block)
+            if block == end_block:
+                break
+            block = block.next()
+
+        transformed = []
+        for block in blocks:
+            line = block.text()
+            task_match = re.match(
+                r"^(\s*(?:[-+*]|\d+[.)])\s+)\[([ xX])\]\s*(.*)$",
+                line,
+            )
+            if task_match:
+                prefix, state, content = task_match.groups()
+                marker = "[ ]" if state.lower() == "x" else "[x]"
+                transformed.append(f"{prefix}{marker} {content}")
+                continue
+
+            list_match = re.match(r"^(\\s*(?:[-+*]|\\d+[.)])\\s+)(.*)$", line)
+            if list_match:
+                prefix, content = list_match.groups()
+                transformed.append(f"{prefix}[x] {content}")
+            else:
+                plain_match = re.match(r"^(\s*)(.*)$", line)
+                indent, content = plain_match.groups()
+                transformed.append(f"{indent}- [x] {content}")
+
+        if not transformed:
+            return
+
+        cursor.beginEditBlock()
+        cursor.setPosition(start_block.position())
+        cursor.setPosition(
+            end_block.position() + end_block.length() - 1,
+            QTextCursor.MoveMode.KeepAnchor,
+        )
+        cursor.insertText("\n".join(transformed))
+        cursor.endEditBlock()
 
     def insert_ordered_list(self) -> None:
         """Insert or reformat a numbered Markdown list from the selection or prompt."""

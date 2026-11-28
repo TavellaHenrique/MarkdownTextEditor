@@ -84,3 +84,31 @@ a[title]:hover::after {
 img {
     max-width: 100%;
 }
+
+/* Task lists use checkbox glyphs to display completion status in Preview. */
+li.task-list-item {
+    list-style-type: none;
+}
+
+.task-list-checkbox {
+    display: inline-block;
+    margin-right: 0.45em;
+    font-family: sans-serif;
+    font-size: 1em;
+}
+
+.task-list-checkbox-checked {
+    color: var(--link-color);
+}
+
+/* Keep task-list nesting readable while leaving ordinary nested lists intact. */
+ul.task-list,
+ol.task-list {
+    padding-left: 1.25em;
+}
+
+li.task-list-item > ul,
+li.task-list-item > ol {
+    margin-top: 0.25em;
+    margin-bottom: 0.25em;
+}

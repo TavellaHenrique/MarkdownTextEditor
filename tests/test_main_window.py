@@ -885,3 +885,19 @@ def test_main_window_restores_disabled_word_wrap(qtbot, settings_manager):
 
     assert not word_wrap_action.isChecked()
     assert window.editor.lineWrapMode() == QPlainTextEdit.LineWrapMode.NoWrap
+
+
+def test_format_list_menu_contains_task_list_actions(main_window):
+    """Verify task-list actions and their keyboard shortcuts in Format > List."""
+    format_menu = _get_menu(main_window, "Format")
+    list_menu = next(
+        action.menu()
+        for action in format_menu.actions()
+        if action.text() == "List" and action.menu() is not None
+    )
+    actions = {action.text(): action for action in list_menu.actions()}
+
+    assert "Task List" in actions
+    assert "Toggle Task Completion" in actions
+    assert actions["Task List"].shortcut().toString() == "Ctrl+Shift+9"
+    assert actions["Toggle Task Completion"].shortcut().toString() == "Ctrl+Alt+X"

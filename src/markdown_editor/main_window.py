@@ -357,6 +357,8 @@ class MainWindow(QMainWindow):
         list_actions = [
             ("Ordered List", "Ctrl+Alt+O", self.editor.insert_ordered_list),
             ("Unordered List", "Ctrl+Alt+U", self.editor.insert_unordered_list),
+            ("Task List", "Ctrl+Shift+9", self.editor.insert_task_list),
+            ("Toggle Task Completion", "Ctrl+Alt+X", self.editor.toggle_task_completion),
         ]
 
         heading_actions = [
