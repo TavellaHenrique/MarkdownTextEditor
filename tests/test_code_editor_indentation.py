@@ -27,14 +27,6 @@ def test_default_tab_size_is_four(editor):
     assert editor.tab_size == 4
 
 
-@pytest.mark.parametrize(
-    ("size", "expected"),
-    [
-        (2, 2),
-        (4, 4),
-        (8, 8),
-    ],
-)
 @pytest.mark.parametrize("size", range(1, 9))
 def test_set_tab_size(editor, size):
     """Verify that all indentation sizes from one to eight are supported."""

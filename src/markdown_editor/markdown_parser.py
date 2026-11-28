@@ -17,7 +17,7 @@ class MarkdownParser:
 
     def __init__(self):
         """Initialize the Markdown parser."""
-        self._parser = MarkdownIt("commonmark")
+        self._parser = MarkdownIt("commonmark").enable("strikethrough")
 
     def to_html(self, markdown_text: str) -> str:
         """Convert Markdown text into HTML."""

@@ -33,6 +33,13 @@ def test_convert_italic_text_to_html(parser):
     assert "<em>Italic Text</em>" in result
 
 
+def test_convert_strikethrough_text_to_html(parser):
+    """Verify that Markdown strikethrough is rendered as HTML strikethrough."""
+    result = parser.to_html("~~Deleted Text~~")
+
+    assert "<s>Deleted Text</s>" in result
+
+
 def test_convert_paragraph_to_html(parser):
     """Verify that paragraphs are converted to HTML."""
     result = parser.to_html("This is a paragraph.")

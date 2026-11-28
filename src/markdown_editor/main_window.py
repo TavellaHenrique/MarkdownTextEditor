@@ -341,6 +341,7 @@ class MainWindow(QMainWindow):
         format_actions = [
             ("Bold", "Ctrl+B", self.editor.format_bold),
             ("Italic", "Ctrl+I", self.editor.format_italic),
+            ("Strikethrough", "Ctrl+Shift+X", self.editor.format_strikethrough),
             ("Horizontal Rule", "Ctrl+Alt+H", self.editor.insert_horizontal_rule),
             ("Line Break", "Ctrl+Shift+R", self.editor.insert_line_break),
             ("Blockquote", "Ctrl+Alt+Q", self.editor.insert_blockquote),

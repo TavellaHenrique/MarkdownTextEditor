@@ -129,11 +129,11 @@ class MenuController:
         """Create the Format menu and its subgroups."""
         format_menu = self._menu_bar.addMenu("Format")
 
-        self._add_actions(format_menu, actions[:2])
+        self._add_actions(format_menu, actions[:3])
 
-        if actions[2:]:
+        if actions[3:]:
             format_menu.addSeparator()
-            self._add_actions(format_menu, actions[2:])
+            self._add_actions(format_menu, actions[3:])
 
         if heading_actions:
             format_menu.addSeparator()

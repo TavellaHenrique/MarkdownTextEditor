@@ -796,6 +796,10 @@ class CodeEditor(QPlainTextEdit):
         """Apply Markdown italic formatting."""
         self._wrap_selection("*", "*")
 
+    def format_strikethrough(self) -> None:
+        """Apply or remove Markdown strikethrough formatting."""
+        self._wrap_selection("~~", "~~")
+
     def insert_link(self) -> None:
         """Insert a Markdown link with the text, URL, and hover title format."""
         cursor = self.textCursor()

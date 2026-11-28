@@ -220,6 +220,39 @@ def test_format_italic_inserts_empty_markers(qtbot):
     assert editor.textCursor().position() == 1
 
 
+def test_format_strikethrough_wraps_selected_text(qtbot):
+    """Verify strikethrough formatting wraps selected text."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("Hello")
+
+    cursor = editor.textCursor()
+    cursor.select(QTextCursor.SelectionType.Document)
+    editor.setTextCursor(cursor)
+
+    editor.format_strikethrough()
+
+    assert editor.toPlainText() == "~~Hello~~"
+    assert editor.textCursor().selectedText() == "Hello"
+
+
+def test_format_strikethrough_removes_existing_formatting(qtbot):
+    """Verify strikethrough formatting can be toggled off."""
+    editor = CodeEditor()
+    qtbot.addWidget(editor)
+    editor.setPlainText("~~Hello~~")
+
+    cursor = editor.textCursor()
+    cursor.setPosition(2)
+    cursor.setPosition(7, QTextCursor.MoveMode.KeepAnchor)
+    editor.setTextCursor(cursor)
+
+    editor.format_strikethrough()
+
+    assert editor.toPlainText() == "Hello"
+    assert editor.textCursor().selectedText() == "Hello"
+
+
 def test_insert_link_with_selected_text(qtbot):
     """Verify that link insertion preserves selected text."""
     editor = CodeEditor()
