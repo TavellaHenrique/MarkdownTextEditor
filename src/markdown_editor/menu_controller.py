@@ -23,6 +23,8 @@ class MenuController:
         list_actions: list[ActionConfig] | None = None,
         code_actions: list[ActionConfig] | None = None,
         on_settings_requested: Callable[[], None] | None = None,
+        on_word_wrap_toggled: Callable[[bool], None] | None = None,
+        word_wrap_enabled: bool = False,
     ):
         """Initialize the menu controller."""
         self._menu_bar = menu_bar
@@ -31,6 +33,7 @@ class MenuController:
         self._outline_action: QAction | None = None
         self._auto_save_action: QAction | None = None
         self._settings_action: QAction | None = None
+        self._word_wrap_action: QAction | None = None
 
         self._create_file_menu(file_actions)
         self._create_edit_menu(edit_actions)
@@ -44,6 +47,8 @@ class MenuController:
             view_actions,
             on_preview_toggled,
             on_outline_toggled,
+            on_word_wrap_toggled,
+            word_wrap_enabled,
         )
         self._create_settings_action(on_settings_requested)
 
@@ -67,6 +72,14 @@ class MenuController:
             self._settings_action.triggered.connect(callback)
 
         self._menu_bar.addAction(self._settings_action)
+
+    @property
+    def word_wrap_action(self) -> QAction:
+        """Return the word wrap toggle action."""
+        if self._word_wrap_action is None:
+            raise RuntimeError("Word wrap action has not been initialized.")
+
+        return self._word_wrap_action
 
     @property
     def theme_actions(self) -> dict[str, QAction]:
@@ -144,6 +157,8 @@ class MenuController:
         actions: list[ActionConfig],
         on_preview_toggled: Callable[[bool], None],
         on_outline_toggled: Callable[[bool], None] | None,
+        on_word_wrap_toggled: Callable[[bool], None] | None = None,
+        word_wrap_enabled: bool = False,
     ) -> None:
         """Create the View menu and its submenus."""
         view_menu = self._menu_bar.addMenu("View")
@@ -169,6 +184,18 @@ class MenuController:
 
         view_menu.addSeparator()
         self._add_actions(view_menu, actions)
+
+        view_menu.addSeparator()
+
+        self._word_wrap_action = QAction("Word Wrap", self._parent)
+        self._word_wrap_action.setShortcut("Alt+Z")
+        self._word_wrap_action.setCheckable(True)
+        self._word_wrap_action.setChecked(word_wrap_enabled)
+
+        if on_word_wrap_toggled is not None:
+            self._word_wrap_action.toggled.connect(on_word_wrap_toggled)
+
+        view_menu.addAction(self._word_wrap_action)
 
     def _create_theme_menu(
         self,

@@ -125,6 +125,14 @@ class MainWindow(QMainWindow):
 
         self.editor.setPlaceholderText(placeholder_text)
 
+        # Restore the saved word wrap preference.
+        word_wrap_enabled = self.settings_manager.get(
+            "editor/word_wrap",
+            value_type=bool,
+        )
+
+        self.editor.set_word_wrap_enabled(word_wrap_enabled)
+
         self.editor_label = QLabel("Editor")
         self.editor_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.editor_label.setContentsMargins(8, 4, 8, 4)
@@ -363,6 +371,8 @@ class MainWindow(QMainWindow):
             list_actions=list_actions,
             code_actions=code_actions,
             on_settings_requested=self._show_settings_dialog,
+            on_word_wrap_toggled=self._set_word_wrap_enabled,
+            word_wrap_enabled=self.editor.word_wrap_enabled,
         )
 
     def _reset_editor_font_size(self) -> None:
@@ -389,6 +399,13 @@ class MainWindow(QMainWindow):
         dialog.editor_placeholder_changed.connect(self._set_editor_placeholder)
 
         dialog.exec()
+
+    def _set_word_wrap_enabled(self, enabled: bool) -> None:
+        """Update and persist the editor word wrap preference."""
+        self.editor.set_word_wrap_enabled(enabled)
+
+        self.settings_manager.set("editor/word_wrap", enabled)
+        self.settings_manager.sync()
 
     def _set_editor_placeholder(self, placeholder: str) -> None:
         """Update and persist the editor placeholder text."""
@@ -688,6 +705,11 @@ class MainWindow(QMainWindow):
         self.settings_manager.set(
             "editor/font_size",
             self.editor_default_font_size,
+        )
+
+        self.settings_manager.set(
+            "editor/word_wrap",
+            self.editor.word_wrap_enabled,
         )
 
         self.settings_manager.set(

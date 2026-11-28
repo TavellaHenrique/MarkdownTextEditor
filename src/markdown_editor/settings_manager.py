@@ -12,6 +12,7 @@ class SettingsManager:
     DEFAULTS = {
         "appearance/theme": "dark",
         "editor/font_size": 14,
+        "editor/word_wrap": False,
         "preview/visible": True,
         "outline/visible": True,
         "autosave/enabled": True,

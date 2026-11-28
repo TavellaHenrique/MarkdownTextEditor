@@ -8,6 +8,7 @@ from PySide6.QtGui import (
     QPalette,
     QTextCursor,
     QTextFormat,
+    QTextOption,
 )
 from PySide6.QtWidgets import QInputDialog, QPlainTextEdit, QTextEdit, QWidget
 
@@ -967,3 +968,18 @@ class CodeEditor(QPlainTextEdit):
         # Recalculate the gutter dimensions.
         self.update_line_number_area_width()
         self.line_number_area.update()
+
+    @property
+    def word_wrap_enabled(self) -> bool:
+        """Return whether automatic line wrapping is enabled."""
+        return self.lineWrapMode() == QPlainTextEdit.LineWrapMode.WidgetWidth
+
+    def set_word_wrap_enabled(self, enabled: bool) -> None:
+        """Enable or disable automatic line wrapping."""
+        self.setLineWrapMode(
+            QPlainTextEdit.LineWrapMode.WidgetWidth
+            if enabled
+            else QPlainTextEdit.LineWrapMode.NoWrap
+        )
+
+        self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
