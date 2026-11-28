@@ -116,6 +116,15 @@ class MainWindow(QMainWindow):
 
         self.editor.set_font_size(self.editor_default_font_size)
 
+        # Restore the configured indentation size.
+        indent_size = self.settings_manager.get(
+            "editor/indent_size",
+            4,
+            int,
+        )
+
+        self.editor.set_tab_size(indent_size)
+
         # Restore the configured editor placeholder.
         placeholder_text = self.settings_manager.get(
             "editor/placeholder",
@@ -398,6 +407,8 @@ class MainWindow(QMainWindow):
         dialog.editor_default_font_size_changed.connect(self._set_editor_default_font_size)
         dialog.editor_placeholder_changed.connect(self._set_editor_placeholder)
 
+        dialog.editor_indent_size_changed.connect(self._set_editor_indent_size)
+
         dialog.exec()
 
     def _set_word_wrap_enabled(self, enabled: bool) -> None:
@@ -427,6 +438,13 @@ class MainWindow(QMainWindow):
             str,
         )
         return saved_family if saved_family in available_fonts else defaults[key]
+
+    def _set_editor_indent_size(self, size: int) -> None:
+        """Update and persist the editor indentation size."""
+        self.editor.set_tab_size(size)
+
+        self.settings_manager.set("editor/indent_size", size)
+        self.settings_manager.sync()
 
     def _apply_typography(
         self,

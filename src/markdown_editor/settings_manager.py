@@ -13,6 +13,7 @@ class SettingsManager:
         "appearance/theme": "dark",
         "editor/font_size": 14,
         "editor/word_wrap": False,
+        "editor/indent_size": 4,
         "preview/visible": True,
         "outline/visible": True,
         "autosave/enabled": True,

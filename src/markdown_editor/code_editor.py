@@ -66,6 +66,9 @@ class CodeEditor(QPlainTextEdit):
     def __init__(self, parent=None):
         super().__init__(parent)
 
+        # Initialize tab indentation settings.
+        self._tab_size = 4
+
         # Initialize the editor font size.
         self._default_font_size = EDITOR_DEFAULT_FONT_SIZE
         self._current_font_size = self._default_font_size
@@ -101,6 +104,132 @@ class CodeEditor(QPlainTextEdit):
         self.cursorPositionChanged.connect(self.line_number_area.update)
 
         self.highlight_current_line()
+
+    @property
+    def tab_size(self) -> int:
+        """Return the number of spaces used for tab indentation."""
+        return self._tab_size
+
+    def set_tab_size(self, size: int) -> None:
+        """Set the number of spaces used for tab indentation."""
+        if not isinstance(size, int) or isinstance(size, bool):
+            raise ValueError("Tab size must be an integer.")
+
+        if not 1 <= size <= 8:
+            raise ValueError("Tab size must be between 1 and 8.")
+
+        self._tab_size = size
+
+    def indent_selection(self) -> None:
+        """Indent the selected lines or insert spaces at the cursor."""
+        cursor = self.textCursor()
+
+        # Insert spaces directly when no text is selected.
+        if not cursor.hasSelection():
+            cursor.insertText(" " * self._tab_size)
+            return
+
+        self._change_selection_indentation(indent=True)
+
+    def unindent_selection(self) -> None:
+        """Unindent the selected lines or the current line."""
+        self._change_selection_indentation(indent=False)
+
+    def _change_selection_indentation(self, indent: bool) -> None:
+        """Change indentation while preserving the cursor and selection."""
+        cursor = self.textCursor()
+        document = self.document()
+
+        selection_start = cursor.selectionStart()
+        selection_end = cursor.selectionEnd()
+
+        start_block = document.findBlock(selection_start)
+        end_block = document.findBlock(selection_end)
+
+        # Exclude the last block when the selection ends at its beginning.
+        if (
+            cursor.hasSelection()
+            and selection_end == end_block.position()
+            and end_block != start_block
+        ):
+            end_block = end_block.previous()
+
+        blocks = []
+        block = start_block
+
+        while block.isValid():
+            blocks.append(block)
+
+            if block == end_block:
+                break
+
+            block = block.next()
+
+        # Store endpoint offsets relative to their original blocks.
+        anchor_position = cursor.anchor()
+        cursor_position = cursor.position()
+
+        anchor_block = document.findBlock(anchor_position)
+        position_block = document.findBlock(cursor_position)
+
+        anchor_offset = anchor_position - anchor_block.position()
+        position_offset = cursor_position - position_block.position()
+
+        changes = {}
+
+        # Apply all indentation changes as a single undo operation.
+        cursor.beginEditBlock()
+
+        for block in reversed(blocks):
+            block_cursor = QTextCursor(block)
+            block_cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
+
+            if indent:
+                block_cursor.insertText(" " * self._tab_size)
+                changes[block.blockNumber()] = self._tab_size
+            else:
+                text = block.text()
+                spaces_to_remove = min(
+                    len(text) - len(text.lstrip(" ")),
+                    self._tab_size,
+                )
+
+                if spaces_to_remove:
+                    block_cursor.movePosition(
+                        QTextCursor.MoveOperation.Right,
+                        QTextCursor.MoveMode.KeepAnchor,
+                        spaces_to_remove,
+                    )
+                    block_cursor.removeSelectedText()
+
+                changes[block.blockNumber()] = spaces_to_remove
+
+        cursor.endEditBlock()
+
+        # Restore the original selection orientation and relative positions.
+        updated_anchor_block = document.findBlockByNumber(anchor_block.blockNumber())
+        updated_position_block = document.findBlockByNumber(position_block.blockNumber())
+
+        anchor_adjustment = changes.get(anchor_block.blockNumber(), 0)
+        position_adjustment = changes.get(position_block.blockNumber(), 0)
+
+        if indent:
+            new_anchor = updated_anchor_block.position() + anchor_offset + anchor_adjustment
+            new_position = updated_position_block.position() + position_offset + position_adjustment
+        else:
+            new_anchor = updated_anchor_block.position() + max(0, anchor_offset - anchor_adjustment)
+            new_position = updated_position_block.position() + max(
+                0, position_offset - position_adjustment
+            )
+
+        restored_cursor = QTextCursor(document)
+        restored_cursor.setPosition(new_anchor)
+        restored_cursor.setPosition(
+            new_position,
+            QTextCursor.MoveMode.KeepAnchor,
+        )
+
+        self.setTextCursor(restored_cursor)
 
     def set_search_colors(self, highlight_color, current_match_color):
         """Update search highlight colors according to the selected theme."""
@@ -986,10 +1115,26 @@ class CodeEditor(QPlainTextEdit):
         self.setWordWrapMode(QTextOption.WrapMode.WrapAtWordBoundaryOrAnywhere)
 
     def keyPressEvent(self, event: QKeyEvent) -> None:
-        """Handle keyboard input while standardizing manual line breaks."""
+        """Handle keyboard input and standardize manual line breaks."""
+        modifiers = event.modifiers()
+
+        # Handle indentation shortcuts.
+        if event.key() == Qt.Key.Key_Tab and modifiers == Qt.KeyboardModifier.NoModifier:
+            self.indent_selection()
+            event.accept()
+            return
+
+        if event.key() == Qt.Key.Key_Backtab or (
+            event.key() == Qt.Key.Key_Tab and modifiers == Qt.KeyboardModifier.ShiftModifier
+        ):
+            self.unindent_selection()
+            event.accept()
+            return
+
+        # Preserve the existing Shift+Enter behavior.
         if (
             event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
-            and event.modifiers() == Qt.KeyboardModifier.ShiftModifier
+            and modifiers == Qt.KeyboardModifier.ShiftModifier
         ):
             cursor = self.textCursor()
             cursor.insertBlock()

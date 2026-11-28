@@ -46,6 +46,12 @@ class SettingsDialog(QDialog):
     # Editor placeholder configuration.
     editor_placeholder_changed = Signal(str)
 
+    editor_indent_size_changed = Signal(int)
+
+    EDITOR_DEFAULT_INDENT_SIZE = 4
+    EDITOR_MIN_INDENT_SIZE = 1
+    EDITOR_MAX_INDENT_SIZE = 8
+
     SECTIONS = (
         ("Appearance", "Configure the application's visual appearance."),
         ("Typography", "Manage application, editor, and preview fonts."),
@@ -100,6 +106,7 @@ class SettingsDialog(QDialog):
 
         self.editor_font_size_spinbox: QSpinBox | None = None
         self.editor_placeholder_input: QLineEdit | None = None
+        self.editor_indent_size_spinbox: QSpinBox | None = None
 
         self.theme_names = theme_names
         self.current_theme = current_theme
@@ -287,8 +294,26 @@ class SettingsDialog(QDialog):
         self.editor_placeholder_input.setText(saved_placeholder)
         self.editor_placeholder_input.textChanged.connect(self.editor_placeholder_changed.emit)
 
+        # Configure the editor indentation width.
+        self.editor_indent_size_spinbox = QSpinBox(page)
+        self.editor_indent_size_spinbox.setObjectName("editor_indent_size_spinbox")
+        self.editor_indent_size_spinbox.setRange(
+            self.EDITOR_MIN_INDENT_SIZE,
+            self.EDITOR_MAX_INDENT_SIZE,
+        )
+
+        saved_indent_size = self.settings_manager.get(
+            "editor/indent_size",
+            self.EDITOR_DEFAULT_INDENT_SIZE,
+            int,
+        )
+
+        self.editor_indent_size_spinbox.setValue(saved_indent_size)
+        self.editor_indent_size_spinbox.valueChanged.connect(self.editor_indent_size_changed.emit)
+
         form_layout.addRow("Default font size", self.editor_font_size_spinbox)
         form_layout.addRow("Placeholder text", self.editor_placeholder_input)
+        form_layout.addRow("Tab size (spaces)", self.editor_indent_size_spinbox)
 
         layout.addWidget(title_label)
         layout.addWidget(description_label)
