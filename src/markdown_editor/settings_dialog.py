@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QHBoxLayout,
     QLabel,
+    QLineEdit,
     QListWidget,
     QMessageBox,
     QPushButton,
@@ -28,6 +29,9 @@ from markdown_editor.typography import (
     PREVIEW_FONT_FAMILY,
 )
 
+EDITOR_DEFAULT_PLACEHOLDER = "Out of words?"
+EDITOR_PLACEHOLDER_MAX_LENGTH = 100
+
 
 class SettingsDialog(QDialog):
     """Display application settings grouped into navigable sections."""
@@ -39,6 +43,8 @@ class SettingsDialog(QDialog):
     auto_save_interval_changed = Signal(int)
 
     editor_default_font_size_changed = Signal(int)
+    # Editor placeholder configuration.
+    editor_placeholder_changed = Signal(str)
 
     SECTIONS = (
         ("Appearance", "Configure the application's visual appearance."),
@@ -93,6 +99,7 @@ class SettingsDialog(QDialog):
         self.auto_save_interval_combo: QComboBox | None = None
 
         self.editor_font_size_spinbox: QSpinBox | None = None
+        self.editor_placeholder_input: QLineEdit | None = None
 
         self.theme_names = theme_names
         self.current_theme = current_theme
@@ -247,13 +254,13 @@ class SettingsDialog(QDialog):
 
         form_layout = QFormLayout()
 
+        # Configure the default editor font size.
         self.editor_font_size_spinbox = QSpinBox(page)
         self.editor_font_size_spinbox.setObjectName("editor_font_size_spinbox")
         self.editor_font_size_spinbox.setRange(
             EDITOR_MIN_FONT_SIZE,
             EDITOR_MAX_FONT_SIZE,
         )
-        self.editor_font_size_spinbox.setSingleStep(1)
 
         saved_font_size = self.settings_manager.get(
             "editor/font_size",
@@ -262,18 +269,30 @@ class SettingsDialog(QDialog):
         )
 
         self.editor_font_size_spinbox.setValue(saved_font_size)
-
         self.editor_font_size_spinbox.valueChanged.connect(
             self.editor_default_font_size_changed.emit
         )
 
+        # Configure the editor placeholder input.
+        self.editor_placeholder_input = QLineEdit(page)
+        self.editor_placeholder_input.setObjectName("editor_placeholder_input")
+        self.editor_placeholder_input.setMaxLength(EDITOR_PLACEHOLDER_MAX_LENGTH)
+
+        saved_placeholder = self.settings_manager.get(
+            "editor/placeholder",
+            EDITOR_DEFAULT_PLACEHOLDER,
+            str,
+        )
+
+        self.editor_placeholder_input.setText(saved_placeholder)
+        self.editor_placeholder_input.textChanged.connect(self.editor_placeholder_changed.emit)
+
         form_layout.addRow("Default font size", self.editor_font_size_spinbox)
+        form_layout.addRow("Placeholder text", self.editor_placeholder_input)
 
         layout.addWidget(title_label)
         layout.addWidget(description_label)
-        layout.addSpacing(16)
         layout.addLayout(form_layout)
-        layout.addStretch(1)
 
         return page
 

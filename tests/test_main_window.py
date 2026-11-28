@@ -699,3 +699,90 @@ def test_settings_dialog_editor_font_size_updates_main_window(
         )
         == 19
     )
+
+
+def test_main_window_restores_default_editor_placeholder(
+    qtbot,
+    settings_manager,
+):
+    """Restore the default editor placeholder."""
+    window = MainWindow(settings_manager=settings_manager)
+    qtbot.addWidget(window)
+
+    assert window.editor.placeholderText() == "Out of words?"
+
+
+def test_main_window_restores_saved_editor_placeholder(
+    qtbot,
+    settings_manager,
+):
+    """Restore the saved editor placeholder."""
+    settings_manager.set("editor/placeholder", "Start writing...")
+
+    window = MainWindow(settings_manager=settings_manager)
+    qtbot.addWidget(window)
+
+    assert window.editor.placeholderText() == "Start writing..."
+
+
+def test_editor_placeholder_setting_updates_and_persists(main_window):
+    """Update the editor placeholder and persist the preference."""
+    new_placeholder = "Write your Markdown here..."
+
+    main_window._set_editor_placeholder(new_placeholder)
+
+    assert main_window.editor.placeholderText() == new_placeholder
+    assert (
+        main_window.settings_manager.get(
+            "editor/placeholder",
+            value_type=str,
+        )
+        == new_placeholder
+    )
+
+
+def test_editor_placeholder_setting_accepts_empty_text(main_window):
+    """Allow an empty placeholder and persist it."""
+    main_window._set_editor_placeholder("")
+
+    assert main_window.editor.placeholderText() == ""
+    assert (
+        main_window.settings_manager.get(
+            "editor/placeholder",
+            value_type=str,
+        )
+        == ""
+    )
+
+
+def test_settings_dialog_placeholder_signal_updates_main_window(
+    main_window,
+    monkeypatch,
+):
+    """Connect the settings dialog placeholder signal to the main window."""
+    from markdown_editor.settings_dialog import SettingsDialog
+
+    captured_dialog = None
+
+    def fake_exec(dialog):
+        nonlocal captured_dialog
+        captured_dialog = dialog
+
+    monkeypatch.setattr(SettingsDialog, "exec", fake_exec)
+
+    main_window._show_settings_dialog()
+
+    assert captured_dialog is not None
+
+    new_placeholder = "Keep writing..."
+
+    captured_dialog.editor_placeholder_input.setText(new_placeholder)
+
+    assert main_window.editor.placeholderText() == new_placeholder
+    assert (
+        main_window.settings_manager.get(
+            "editor/placeholder",
+            value_type=str,
+        )
+        == new_placeholder
+    )

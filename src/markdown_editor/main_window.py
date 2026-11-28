@@ -24,7 +24,7 @@ from markdown_editor.markdown_parser import MarkdownParser
 from markdown_editor.menu_controller import MenuController
 from markdown_editor.preview_controller import PreviewBrowser, PreviewController
 from markdown_editor.search_controller import SearchController
-from markdown_editor.settings_dialog import SettingsDialog
+from markdown_editor.settings_dialog import EDITOR_DEFAULT_PLACEHOLDER, SettingsDialog
 from markdown_editor.settings_manager import SettingsManager
 from markdown_editor.theme_controller import ThemeController
 from markdown_editor.themes import load_application_stylesheet
@@ -116,7 +116,14 @@ class MainWindow(QMainWindow):
 
         self.editor.set_font_size(self.editor_default_font_size)
 
-        self.editor.setPlaceholderText("Out of words?")
+        # Restore the configured editor placeholder.
+        placeholder_text = self.settings_manager.get(
+            "editor/placeholder",
+            EDITOR_DEFAULT_PLACEHOLDER,
+            str,
+        )
+
+        self.editor.setPlaceholderText(placeholder_text)
 
         self.editor_label = QLabel("Editor")
         self.editor_label.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -379,8 +386,16 @@ class MainWindow(QMainWindow):
         dialog.auto_save_interval_changed.connect(self._set_auto_save_interval)
 
         dialog.editor_default_font_size_changed.connect(self._set_editor_default_font_size)
+        dialog.editor_placeholder_changed.connect(self._set_editor_placeholder)
 
         dialog.exec()
+
+    def _set_editor_placeholder(self, placeholder: str) -> None:
+        """Update and persist the editor placeholder text."""
+        self.editor.setPlaceholderText(placeholder)
+
+        self.settings_manager.set("editor/placeholder", placeholder)
+        self.settings_manager.sync()
 
     def _get_font_preference(self, key: str, available_fonts: list[str]) -> str:
         """Return a valid saved font family or the corresponding bundled default."""

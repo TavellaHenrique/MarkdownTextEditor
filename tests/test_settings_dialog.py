@@ -1,8 +1,12 @@
 from PySide6.QtCore import QSettings
-from PySide6.QtWidgets import QComboBox, QSpinBox
+from PySide6.QtWidgets import QComboBox, QLineEdit, QSpinBox
 
 from markdown_editor.font_manager import FontManager
-from markdown_editor.settings_dialog import SettingsDialog
+from markdown_editor.settings_dialog import (
+    EDITOR_DEFAULT_PLACEHOLDER,
+    EDITOR_PLACEHOLDER_MAX_LENGTH,
+    SettingsDialog,
+)
 from markdown_editor.settings_manager import SettingsManager
 from markdown_editor.typography import (
     APPLICATION_FONT_FAMILY,
@@ -171,3 +175,66 @@ def test_editor_font_size_changed_signal(qtbot, tmp_path):
         dialog.editor_font_size_spinbox.setValue(dialog.editor_font_size_spinbox.value() + 1)
 
     assert signal.args == [dialog.editor_font_size_spinbox.value()]
+
+
+def test_editor_page_exposes_placeholder_input(qtbot, tmp_path):
+    """Expose the editor placeholder input with its default value."""
+    settings = _create_settings_manager(tmp_path)
+    manager = FontManager(settings, tmp_path / "fonts")
+    dialog = SettingsDialog(settings, font_manager=manager)
+    qtbot.addWidget(dialog)
+
+    assert isinstance(dialog.editor_placeholder_input, QLineEdit)
+    assert dialog.editor_placeholder_input.text() == EDITOR_DEFAULT_PLACEHOLDER
+    assert dialog.editor_placeholder_input.maxLength() == EDITOR_PLACEHOLDER_MAX_LENGTH
+
+
+def test_editor_page_loads_saved_placeholder(qtbot, tmp_path):
+    """Load the previously saved editor placeholder."""
+    settings = _create_settings_manager(tmp_path)
+    settings.set("editor/placeholder", "Write something...")
+    manager = FontManager(settings, tmp_path / "fonts")
+    dialog = SettingsDialog(settings, font_manager=manager)
+    qtbot.addWidget(dialog)
+
+    assert dialog.editor_placeholder_input.text() == "Write something..."
+
+
+def test_editor_placeholder_input_enforces_maximum_length(qtbot, tmp_path):
+    """Restrict the placeholder input to the configured maximum length."""
+    settings = _create_settings_manager(tmp_path)
+    manager = FontManager(settings, tmp_path / "fonts")
+    dialog = SettingsDialog(settings, font_manager=manager)
+    qtbot.addWidget(dialog)
+
+    long_text = "a" * (EDITOR_PLACEHOLDER_MAX_LENGTH + 20)
+    dialog.editor_placeholder_input.setText(long_text)
+
+    assert len(dialog.editor_placeholder_input.text()) == EDITOR_PLACEHOLDER_MAX_LENGTH
+
+
+def test_editor_placeholder_changed_signal(qtbot, tmp_path):
+    """Emit the updated placeholder text when the input changes."""
+    settings = _create_settings_manager(tmp_path)
+    manager = FontManager(settings, tmp_path / "fonts")
+    dialog = SettingsDialog(settings, font_manager=manager)
+    qtbot.addWidget(dialog)
+
+    new_placeholder = "Start writing..."
+
+    with qtbot.waitSignal(dialog.editor_placeholder_changed) as signal:
+        dialog.editor_placeholder_input.setText(new_placeholder)
+
+    assert signal.args == [new_placeholder]
+
+
+def test_editor_placeholder_accepts_empty_text(qtbot, tmp_path):
+    """Allow an empty placeholder to disable the editor hint."""
+    settings = _create_settings_manager(tmp_path)
+    manager = FontManager(settings, tmp_path / "fonts")
+    dialog = SettingsDialog(settings, font_manager=manager)
+    qtbot.addWidget(dialog)
+
+    dialog.editor_placeholder_input.clear()
+
+    assert dialog.editor_placeholder_input.text() == ""
