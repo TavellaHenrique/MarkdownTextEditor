@@ -1146,4 +1146,60 @@ class CodeEditor(QPlainTextEdit):
             event.accept()
             return
 
+        # Continue Markdown lists when Enter is pressed without modifiers.
+        if (
+            event.key() in (Qt.Key.Key_Return, Qt.Key.Key_Enter)
+            and modifiers == Qt.KeyboardModifier.NoModifier
+        ):
+            if self._handle_smart_list_return():
+                event.accept()
+                return
+
         super().keyPressEvent(event)
+
+    def _handle_smart_list_return(self) -> bool:
+        """Continue Markdown list items or exit an empty list item."""
+        cursor = self.textCursor()
+        block = cursor.block()
+        line = block.text()
+
+        # Only handle single-line cursor positions; multiline selections use Qt behavior.
+        if cursor.hasSelection() and (
+            self.document().findBlock(cursor.selectionStart())
+            != self.document().findBlock(cursor.selectionEnd())
+        ):
+            return False
+
+        match = re.match(r"^(\s*)([-+*]|\d+[.)])(\s+(?:\[[ xX]\]\s*)?)", line)
+        if not match:
+            return False
+
+        indent, marker, task_prefix = match.groups()
+        content_start = match.end()
+        content = line[content_start:]
+
+        # A marker-only item is cleared to terminate the list.
+        if not content.strip():
+            block_cursor = QTextCursor(block)
+            block_cursor.movePosition(QTextCursor.MoveOperation.StartOfBlock)
+            block_cursor.movePosition(
+                QTextCursor.MoveOperation.EndOfBlock, QTextCursor.MoveMode.KeepAnchor
+            )
+            block_cursor.removeSelectedText()
+            self.setTextCursor(block_cursor)
+            return True
+
+        if marker[0].isdigit():
+            number_match = re.match(r"(\d+)([.)])", marker)
+            next_marker = f"{int(number_match.group(1)) + 1}{number_match.group(2)}"
+        else:
+            next_marker = marker
+
+        # Reset task checkboxes for the newly created item.
+        next_task_prefix = " [ ] " if task_prefix and re.search(r"\[[ xX]\]", task_prefix) else " "
+        prefix = f"{indent}{next_marker}{next_task_prefix}"
+
+        cursor.insertBlock()
+        cursor.insertText(prefix)
+        self.setTextCursor(cursor)
+        return True
