@@ -19,17 +19,18 @@ from PySide6.QtWidgets import (
 )
 
 from markdown_editor.font_manager import FontManager
-from markdown_editor.settings_manager import SettingsManager
-from markdown_editor.typography import (
-    APPLICATION_FONT_FAMILY,
-    EDITOR_DEFAULT_FONT_SIZE,
-    EDITOR_FONT_FAMILY,
+from markdown_editor.settings_manager import (
+    DEFAULT_AUTO_SAVE_INTERVAL,
+    DEFAULT_EDITOR_PLACEHOLDER,
+    DEFAULT_THEME,
     EDITOR_MAX_FONT_SIZE,
+    EDITOR_MAX_INDENT_SIZE,
     EDITOR_MIN_FONT_SIZE,
-    PREVIEW_FONT_FAMILY,
+    EDITOR_MIN_INDENT_SIZE,
+    SettingsManager,
 )
 
-EDITOR_DEFAULT_PLACEHOLDER = "Out of words?"
+EDITOR_DEFAULT_PLACEHOLDER = DEFAULT_EDITOR_PLACEHOLDER
 EDITOR_PLACEHOLDER_MAX_LENGTH = 100
 
 
@@ -48,10 +49,6 @@ class SettingsDialog(QDialog):
 
     editor_indent_size_changed = Signal(int)
 
-    EDITOR_DEFAULT_INDENT_SIZE = 4
-    EDITOR_MIN_INDENT_SIZE = 1
-    EDITOR_MAX_INDENT_SIZE = 8
-
     SECTIONS = (
         ("Appearance", "Configure the application's visual appearance."),
         ("Typography", "Manage application, editor, and preview fonts."),
@@ -66,16 +63,10 @@ class SettingsDialog(QDialog):
         "preview": "typography/preview_font",
     }
 
-    DEFAULT_FONTS = {
-        "application": APPLICATION_FONT_FAMILY,
-        "editor": EDITOR_FONT_FAMILY,
-        "preview": PREVIEW_FONT_FAMILY,
-    }
-
     AUTO_SAVE_INTERVALS = (
         (15_000, "15 seconds"),
         (30_000, "30 seconds"),
-        (60_000, "60 seconds"),
+        (DEFAULT_AUTO_SAVE_INTERVAL, "60 seconds"),
         (120_000, "120 seconds"),
     )
 
@@ -85,7 +76,7 @@ class SettingsDialog(QDialog):
         parent: QWidget | None = None,
         font_manager: FontManager | None = None,
         theme_names: tuple[str, ...] = (),
-        current_theme: str = "dark",
+        current_theme: str = DEFAULT_THEME,
     ) -> None:
         """Initialize the settings dialog and its navigation."""
         super().__init__(parent)
@@ -204,8 +195,7 @@ class SettingsDialog(QDialog):
 
         saved_enabled = self.settings_manager.get(
             "autosave/enabled",
-            True,
-            bool,
+            value_type=bool,
         )
         self.auto_save_checkbox.setChecked(saved_enabled)
         self.auto_save_checkbox.toggled.connect(self.auto_save_enabled_changed.emit)
@@ -215,8 +205,7 @@ class SettingsDialog(QDialog):
 
         saved_interval = self.settings_manager.get(
             "autosave/interval",
-            60_000,
-            int,
+            value_type=int,
         )
 
         for interval, label in self.AUTO_SAVE_INTERVALS:
@@ -271,8 +260,7 @@ class SettingsDialog(QDialog):
 
         saved_font_size = self.settings_manager.get(
             "editor/font_size",
-            EDITOR_DEFAULT_FONT_SIZE,
-            int,
+            value_type=int,
         )
 
         self.editor_font_size_spinbox.setValue(saved_font_size)
@@ -287,8 +275,7 @@ class SettingsDialog(QDialog):
 
         saved_placeholder = self.settings_manager.get(
             "editor/placeholder",
-            EDITOR_DEFAULT_PLACEHOLDER,
-            str,
+            value_type=str,
         )
 
         self.editor_placeholder_input.setText(saved_placeholder)
@@ -298,14 +285,13 @@ class SettingsDialog(QDialog):
         self.editor_indent_size_spinbox = QSpinBox(page)
         self.editor_indent_size_spinbox.setObjectName("editor_indent_size_spinbox")
         self.editor_indent_size_spinbox.setRange(
-            self.EDITOR_MIN_INDENT_SIZE,
-            self.EDITOR_MAX_INDENT_SIZE,
+            EDITOR_MIN_INDENT_SIZE,
+            EDITOR_MAX_INDENT_SIZE,
         )
 
         saved_indent_size = self.settings_manager.get(
             "editor/indent_size",
-            self.EDITOR_DEFAULT_INDENT_SIZE,
-            int,
+            value_type=int,
         )
 
         self.editor_indent_size_spinbox.setValue(saved_indent_size)
@@ -389,11 +375,11 @@ class SettingsDialog(QDialog):
             combo.setObjectName(f"{key}_font_combo")
             combo.addItems(available_families)
 
-            default_family = self.DEFAULT_FONTS[key]
+            setting_key = self.FONT_SETTINGS[key]
+            default_family = self.settings_manager.DEFAULTS[setting_key]
             saved_family = self.settings_manager.get(
-                self.FONT_SETTINGS[key],
-                default_family,
-                str,
+                setting_key,
+                value_type=str,
             )
             selected_family = saved_family if saved_family in available_families else default_family
             combo.setCurrentText(selected_family)
@@ -466,10 +452,11 @@ class SettingsDialog(QDialog):
 
     def _restore_default_fonts(self) -> None:
         """Restore and persist the bundled font families."""
-        for key, default_family in self.DEFAULT_FONTS.items():
+        for key, setting_key in self.FONT_SETTINGS.items():
+            default_family = self.settings_manager.DEFAULTS[setting_key]
             combo = self.font_combos[key]
             combo.setCurrentText(default_family)
-            self.settings_manager.set(self.FONT_SETTINGS[key], default_family)
+            self.settings_manager.set(setting_key, default_family)
 
         self.settings_manager.sync()
         self._emit_typography_changed()

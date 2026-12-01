@@ -6,7 +6,11 @@ from markdown_editor.document_controller import DocumentController
 from markdown_editor.file_manager import FileManager
 from markdown_editor.main_window import MainWindow
 from markdown_editor.settings_manager import SettingsManager
-from markdown_editor.typography import APPLICATION_FONT_FAMILY, EDITOR_FONT_FAMILY
+from markdown_editor.typography import (
+    APPLICATION_FONT_FAMILY,
+    EDITOR_DEFAULT_FONT_SIZE,
+    EDITOR_FONT_FAMILY,
+)
 
 
 @pytest.fixture
@@ -624,6 +628,18 @@ def test_main_window_restores_default_editor_font_size(
 
     assert window.editor_default_font_size == 18
     assert window.editor.font_size == 18
+
+
+def test_main_window_uses_default_editor_font_size_when_unset(
+    qtbot,
+    settings_manager,
+):
+    """Initialize the editor with the centralized default when no size is saved."""
+    window = MainWindow(settings_manager=settings_manager)
+    qtbot.addWidget(window)
+
+    assert window.editor_default_font_size == EDITOR_DEFAULT_FONT_SIZE == 11
+    assert window.editor.font_size == EDITOR_DEFAULT_FONT_SIZE
 
 
 def test_default_editor_font_size_updates_and_persists(main_window):

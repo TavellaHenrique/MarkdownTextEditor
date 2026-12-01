@@ -1,3 +1,4 @@
+from markdown_editor.settings_manager import DEFAULT_THEME
 from markdown_editor.themes import THEMES, Theme
 
 
@@ -7,7 +8,7 @@ class ThemeController:
     def __init__(
         self,
         themes: dict[str, Theme] | None = None,
-        initial_theme: str = "dark",
+        initial_theme: str = DEFAULT_THEME,
     ):
         """Initialize the theme registry and selected theme."""
         self._themes = dict(themes if themes is not None else THEMES)

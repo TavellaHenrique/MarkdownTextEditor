@@ -48,8 +48,7 @@ class FontManager:
         """Register imported font files saved by previous application sessions."""
         filenames = self._settings_manager.get(
             self.IMPORTED_FONTS_KEY,
-            [],
-            list,
+            value_type=list,
         )
 
         for filename in filenames:
@@ -89,7 +88,7 @@ class FontManager:
             raise ValueError("The selected file does not contain a usable font family.")
 
         self._registered_font_ids.append(font_id)
-        filenames = self._settings_manager.get(self.IMPORTED_FONTS_KEY, [], list)
+        filenames = self._settings_manager.get(self.IMPORTED_FONTS_KEY, value_type=list)
         filenames.append(destination.name)
         self._settings_manager.set(self.IMPORTED_FONTS_KEY, filenames)
         self._settings_manager.sync()

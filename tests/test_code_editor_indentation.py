@@ -3,6 +3,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtGui import QTextCursor
 
 from markdown_editor.code_editor import CodeEditor
+from markdown_editor.settings_manager import DEFAULT_EDITOR_INDENT_SIZE
 
 
 @pytest.fixture
@@ -24,7 +25,7 @@ def select_text(editor, start, end):
 
 def test_default_tab_size_is_four(editor):
     """Verify that the default indentation size is four spaces."""
-    assert editor.tab_size == 4
+    assert editor.tab_size == DEFAULT_EDITOR_INDENT_SIZE
 
 
 @pytest.mark.parametrize("size", range(1, 9))

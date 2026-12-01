@@ -13,6 +13,11 @@ from PySide6.QtGui import (
 )
 from PySide6.QtWidgets import QInputDialog, QPlainTextEdit, QTextEdit, QWidget
 
+from markdown_editor.settings_manager import (
+    DEFAULT_EDITOR_INDENT_SIZE,
+    EDITOR_MAX_INDENT_SIZE,
+    EDITOR_MIN_INDENT_SIZE,
+)
 from markdown_editor.typography import (
     EDITOR_DEFAULT_FONT_SIZE,
     EDITOR_FONT_SIZE_STEP,
@@ -67,7 +72,7 @@ class CodeEditor(QPlainTextEdit):
         super().__init__(parent)
 
         # Initialize tab indentation settings.
-        self._tab_size = 4
+        self._tab_size = DEFAULT_EDITOR_INDENT_SIZE
 
         # Initialize the editor font size.
         self._default_font_size = EDITOR_DEFAULT_FONT_SIZE
@@ -115,8 +120,11 @@ class CodeEditor(QPlainTextEdit):
         if not isinstance(size, int) or isinstance(size, bool):
             raise ValueError("Tab size must be an integer.")
 
-        if not 1 <= size <= 8:
-            raise ValueError("Tab size must be between 1 and 8.")
+        if not EDITOR_MIN_INDENT_SIZE <= size <= EDITOR_MAX_INDENT_SIZE:
+            raise ValueError(
+                f"Tab size must be between {EDITOR_MIN_INDENT_SIZE} "
+                f"and {EDITOR_MAX_INDENT_SIZE}."
+            )
 
         self._tab_size = size
 

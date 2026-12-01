@@ -94,7 +94,10 @@ def test_files_saving_page_exposes_autosave_controls(qtbot, tmp_path):
     qtbot.addWidget(dialog)
 
     assert dialog.auto_save_checkbox.isChecked() is True
-    assert dialog.auto_save_interval_combo.currentData() == 60_000
+    assert (
+        dialog.auto_save_interval_combo.currentData()
+        == SettingsManager.DEFAULTS["autosave/interval"]
+    )
 
 
 def test_files_saving_page_loads_saved_preferences(qtbot, tmp_path):

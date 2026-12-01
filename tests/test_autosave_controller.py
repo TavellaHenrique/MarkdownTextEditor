@@ -4,6 +4,7 @@ import pytest
 from PySide6.QtGui import QTextDocument
 
 from markdown_editor.autosave_controller import AutoSaveController
+from markdown_editor.settings_manager import SettingsManager
 
 
 @pytest.fixture
@@ -18,7 +19,12 @@ def save_callback():
     return Mock(return_value=True)
 
 
-def create_controller(document, save_callback, file_path=None, interval=60_000):
+def create_controller(
+    document,
+    save_callback,
+    file_path=None,
+    interval=AutoSaveController.DEFAULT_INTERVAL,
+):
     """Create an automatic saving controller for testing."""
     return AutoSaveController(
         document=document,
@@ -34,9 +40,13 @@ def test_autosave_controller_initialization(
     save_callback,
 ):
     """Verify that the controller initializes with the default interval."""
-    controller = create_controller(document, save_callback)
+    controller = AutoSaveController(
+        document=document,
+        get_file_path=lambda: None,
+        save_callback=save_callback,
+    )
 
-    assert controller.interval == 60_000
+    assert controller.interval == SettingsManager.DEFAULTS["autosave/interval"]
     assert controller.is_active
 
 

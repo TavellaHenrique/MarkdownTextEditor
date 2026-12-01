@@ -1,6 +1,27 @@
 from typing import Any
 
-from PySide6.QtCore import QSettings
+from PySide6.QtCore import QByteArray, QSettings
+
+DEFAULT_THEME = "dark"
+DEFAULT_EDITOR_FONT_SIZE = 11
+DEFAULT_EDITOR_INDENT_SIZE = 4
+DEFAULT_EDITOR_PLACEHOLDER = "Out of words?"
+DEFAULT_AUTO_SAVE_ENABLED = True
+DEFAULT_AUTO_SAVE_INTERVAL = 60_000
+
+DEFAULT_APPLICATION_FONT_FAMILY = "JetBrains Mono"
+DEFAULT_EDITOR_FONT_FAMILY = "JetBrains Mono"
+DEFAULT_PREVIEW_FONT_FAMILY = "Inter"
+
+DEFAULT_WINDOW_GEOMETRY = QByteArray()
+DEFAULT_MAIN_SPLITTER_STATE = QByteArray()
+DEFAULT_PREVIEW_SPLITTER_STATE = QByteArray()
+DEFAULT_IMPORTED_FONTS: list[str] = []
+
+EDITOR_MIN_FONT_SIZE = 8
+EDITOR_MAX_FONT_SIZE = 32
+EDITOR_MIN_INDENT_SIZE = 1
+EDITOR_MAX_INDENT_SIZE = 8
 
 
 class SettingsManager:
@@ -9,19 +30,23 @@ class SettingsManager:
     ORGANIZATION_NAME = "MarkdownTextEditor"
     APPLICATION_NAME = "MarkdownTextEditor"
 
-    DEFAULTS = {
-        "appearance/theme": "dark",
-        "editor/font_size": 14,
+    DEFAULTS: dict[str, Any] = {
+        "appearance/theme": DEFAULT_THEME,
+        "editor/font_size": DEFAULT_EDITOR_FONT_SIZE,
         "editor/word_wrap": False,
-        "editor/indent_size": 4,
+        "editor/indent_size": DEFAULT_EDITOR_INDENT_SIZE,
+        "editor/placeholder": DEFAULT_EDITOR_PLACEHOLDER,
         "preview/visible": True,
         "outline/visible": True,
-        "autosave/enabled": True,
-        "autosave/interval": 60_000,
-        "typography/application_font": "JetBrains Mono",
-        "typography/editor_font": "JetBrains Mono",
-        "typography/preview_font": "Inter",
-        "typography/imported_fonts": [],
+        "autosave/enabled": DEFAULT_AUTO_SAVE_ENABLED,
+        "autosave/interval": DEFAULT_AUTO_SAVE_INTERVAL,
+        "typography/application_font": DEFAULT_APPLICATION_FONT_FAMILY,
+        "typography/editor_font": DEFAULT_EDITOR_FONT_FAMILY,
+        "typography/preview_font": DEFAULT_PREVIEW_FONT_FAMILY,
+        "typography/imported_fonts": DEFAULT_IMPORTED_FONTS,
+        "window/geometry": DEFAULT_WINDOW_GEOMETRY,
+        "window/main_splitter": DEFAULT_MAIN_SPLITTER_STATE,
+        "window/preview_splitter": DEFAULT_PREVIEW_SPLITTER_STATE,
     }
 
     def __init__(self, settings: QSettings | None = None) -> None:

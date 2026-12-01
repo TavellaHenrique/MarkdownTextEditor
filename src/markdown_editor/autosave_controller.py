@@ -4,11 +4,16 @@ from pathlib import Path
 from PySide6.QtCore import QObject, QTimer
 from PySide6.QtGui import QTextDocument
 
+from markdown_editor.settings_manager import (
+    DEFAULT_AUTO_SAVE_ENABLED,
+    DEFAULT_AUTO_SAVE_INTERVAL,
+)
+
 
 class AutoSaveController(QObject):
     """Manage automatic document saving."""
 
-    DEFAULT_INTERVAL = 60_000
+    DEFAULT_INTERVAL = DEFAULT_AUTO_SAVE_INTERVAL
 
     def __init__(
         self,
@@ -16,7 +21,7 @@ class AutoSaveController(QObject):
         get_file_path: Callable[[], Path | None],
         save_callback: Callable[[], bool],
         interval: int = DEFAULT_INTERVAL,
-        enabled: bool = True,
+        enabled: bool = DEFAULT_AUTO_SAVE_ENABLED,
         parent: QObject | None = None,
     ) -> None:
         """Initialize the automatic saving controller."""

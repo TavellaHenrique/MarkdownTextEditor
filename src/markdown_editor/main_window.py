@@ -24,11 +24,11 @@ from markdown_editor.markdown_parser import MarkdownParser
 from markdown_editor.menu_controller import MenuController
 from markdown_editor.preview_controller import PreviewBrowser, PreviewController
 from markdown_editor.search_controller import SearchController
-from markdown_editor.settings_dialog import EDITOR_DEFAULT_PLACEHOLDER, SettingsDialog
+from markdown_editor.settings_dialog import SettingsDialog
 from markdown_editor.settings_manager import SettingsManager
 from markdown_editor.theme_controller import ThemeController
 from markdown_editor.themes import load_application_stylesheet
-from markdown_editor.typography import EDITOR_DEFAULT_FONT_SIZE, create_application_font
+from markdown_editor.typography import create_application_font
 from markdown_editor.window_controller import WindowController
 
 
@@ -69,7 +69,9 @@ class MainWindow(QMainWindow):
 
         self.resize(self.INITIAL_WIDTH, self.INITIAL_HEIGHT)
 
-        self.theme_controller = ThemeController(initial_theme="dark")
+        self.theme_controller = ThemeController(
+            initial_theme=self.settings_manager.DEFAULTS["appearance/theme"]
+        )
 
         saved_theme = self.settings_manager.get(
             "appearance/theme",
@@ -101,26 +103,16 @@ class MainWindow(QMainWindow):
         self.editor = CodeEditor()
         self.editor.set_font_family(self._editor_font_family)
 
-        self.editor.set_font_size(
-            self.settings_manager.get(
-                "editor/font_size",
-                value_type=int,
-            )
-        )
-
         self.editor_default_font_size = self.settings_manager.get(
             "editor/font_size",
-            EDITOR_DEFAULT_FONT_SIZE,
-            int,
+            value_type=int,
         )
-
         self.editor.set_font_size(self.editor_default_font_size)
 
         # Restore the configured indentation size.
         indent_size = self.settings_manager.get(
             "editor/indent_size",
-            4,
-            int,
+            value_type=int,
         )
 
         self.editor.set_tab_size(indent_size)
@@ -128,8 +120,7 @@ class MainWindow(QMainWindow):
         # Restore the configured editor placeholder.
         placeholder_text = self.settings_manager.get(
             "editor/placeholder",
-            EDITOR_DEFAULT_PLACEHOLDER,
-            str,
+            value_type=str,
         )
 
         self.editor.setPlaceholderText(placeholder_text)
@@ -288,8 +279,7 @@ class MainWindow(QMainWindow):
         """Restore the window geometry and splitter positions."""
         geometry = self.settings_manager.get(
             "window/geometry",
-            QByteArray(),
-            QByteArray,
+            value_type=QByteArray,
         )
 
         if not geometry.isEmpty():
@@ -297,8 +287,7 @@ class MainWindow(QMainWindow):
 
         main_splitter_state = self.settings_manager.get(
             "window/main_splitter",
-            QByteArray(),
-            QByteArray,
+            value_type=QByteArray,
         )
 
         if not main_splitter_state.isEmpty():
@@ -306,8 +295,7 @@ class MainWindow(QMainWindow):
 
         preview_splitter_state = self.settings_manager.get(
             "window/preview_splitter",
-            QByteArray(),
-            QByteArray,
+            value_type=QByteArray,
         )
 
         if not preview_splitter_state.isEmpty():
@@ -430,17 +418,13 @@ class MainWindow(QMainWindow):
 
     def _get_font_preference(self, key: str, available_fonts: list[str]) -> str:
         """Return a valid saved font family or the corresponding bundled default."""
-        defaults = {
-            "application": "JetBrains Mono",
-            "editor": "JetBrains Mono",
-            "preview": "Inter",
-        }
+        setting_key = f"typography/{key}_font"
+        default_family = self.settings_manager.DEFAULTS[setting_key]
         saved_family = self.settings_manager.get(
-            f"typography/{key}_font",
-            defaults[key],
-            str,
+            setting_key,
+            value_type=str,
         )
-        return saved_family if saved_family in available_fonts else defaults[key]
+        return saved_family if saved_family in available_fonts else default_family
 
     def _set_editor_indent_size(self, size: int) -> None:
         """Update and persist the editor indentation size."""
