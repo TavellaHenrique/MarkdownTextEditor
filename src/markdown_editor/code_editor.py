@@ -1,18 +1,23 @@
 import re
 import unicodedata
+from dataclasses import dataclass
 
-from PySide6.QtCore import QRect, QSize, Qt
+from PySide6.QtCore import QMimeData, QRect, QSize, Qt
 from PySide6.QtGui import (
     QColor,
+    QInputMethodEvent,
     QKeyEvent,
+    QKeySequence,
     QPainter,
     QPalette,
+    QTextBlockUserData,
     QTextCursor,
     QTextFormat,
     QTextOption,
 )
 from PySide6.QtWidgets import QInputDialog, QPlainTextEdit, QTextEdit, QWidget
 
+from markdown_editor.markdown_parser import MarkdownParser
 from markdown_editor.settings_manager import (
     DEFAULT_EDITOR_INDENT_SIZE,
     EDITOR_MAX_INDENT_SIZE,
@@ -25,6 +30,31 @@ from markdown_editor.typography import (
     EDITOR_MIN_FONT_SIZE,
     create_editor_font,
 )
+
+_FOLDING_INDICATOR_WIDTH = 18
+
+
+class _FoldingState(QTextBlockUserData):
+    """Store the independent folding state on its heading block."""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.collapsed = False
+
+
+@dataclass
+class _FoldingSection:
+    """Describe a heading and the exclusive end of its section."""
+
+    level: int
+    block_number: int
+    end_block_number: int
+    collapsed: bool
+
+    @property
+    def has_content(self) -> bool:
+        """Return whether the section contains at least one following block."""
+        return self.end_block_number > self.block_number + 1
 
 
 class LineNumberArea(QWidget):
@@ -42,6 +72,18 @@ class LineNumberArea(QWidget):
         """Delegate line number painting to the editor."""
         self.editor.line_number_area_paint_event(event)
 
+    def mousePressEvent(self, event):
+        """Toggle a heading section when its gutter indicator is clicked."""
+        if (
+            event.button() == Qt.MouseButton.LeftButton
+            and event.position().x() < _FOLDING_INDICATOR_WIDTH
+            and self.editor._toggle_folding_at_y(round(event.position().y()))
+        ):
+            event.accept()
+            return
+
+        super().mousePressEvent(event)
+
     def update_font(self):
         """Synchronize the gutter font with the editor font."""
         self.setFont(self.editor.font())
@@ -49,7 +91,7 @@ class LineNumberArea(QWidget):
 
 
 class CodeEditor(QPlainTextEdit):
-    """Text editor with a line number gutter."""
+    """Markdown text editor with line numbers and heading folding."""
 
     MIN_FONT_SIZE = EDITOR_MIN_FONT_SIZE
     MAX_FONT_SIZE = EDITOR_MAX_FONT_SIZE
@@ -82,6 +124,10 @@ class CodeEditor(QPlainTextEdit):
         self.setFont(create_editor_font())
 
         self.line_number_area = LineNumberArea(self)
+        self._markdown_parser = MarkdownParser()
+        self._folding_sections = []
+        self._folding_sections_by_block = {}
+        self._updating_folding = False
 
         self._gutter_background = QColor("#eeeeee")
         self._gutter_foreground = QColor("#666666")
@@ -96,6 +142,7 @@ class CodeEditor(QPlainTextEdit):
         # Connect document and viewport events.
         self.blockCountChanged.connect(self.update_line_number_area_width)
         self.updateRequest.connect(self.update_line_number_area)
+        self.textChanged.connect(self._refresh_folding_structure)
 
         # Initialize the gutter width.
         self.update_line_number_area_width()
@@ -107,8 +154,10 @@ class CodeEditor(QPlainTextEdit):
         self._current_line_background = QColor("#f1f5f9")
         self.cursorPositionChanged.connect(self.highlight_current_line)
         self.cursorPositionChanged.connect(self.line_number_area.update)
+        self.cursorPositionChanged.connect(self._reveal_cursor_sections)
 
         self.highlight_current_line()
+        self._refresh_folding_structure()
 
     @property
     def tab_size(self) -> int:
@@ -122,8 +171,7 @@ class CodeEditor(QPlainTextEdit):
 
         if not EDITOR_MIN_INDENT_SIZE <= size <= EDITOR_MAX_INDENT_SIZE:
             raise ValueError(
-                f"Tab size must be between {EDITOR_MIN_INDENT_SIZE} "
-                f"and {EDITOR_MAX_INDENT_SIZE}."
+                f"Tab size must be between {EDITOR_MIN_INDENT_SIZE} and {EDITOR_MAX_INDENT_SIZE}."
             )
 
         self._tab_size = size
@@ -145,6 +193,7 @@ class CodeEditor(QPlainTextEdit):
 
     def _change_selection_indentation(self, indent: bool) -> None:
         """Change indentation while preserving the cursor and selection."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         document = self.document()
 
@@ -358,6 +407,248 @@ class CodeEditor(QPlainTextEdit):
         self.setTextCursor(cursor)
         self.ensureCursorVisible()
 
+    def _refresh_folding_structure(self) -> None:
+        """Rebuild heading section ranges after a document text change."""
+        headings = self._markdown_parser.extract_headings(self.toPlainText())
+        sections = []
+        active_sections = []
+        heading_blocks = set()
+
+        for heading in headings:
+            block_number = heading.line_number - 1
+            block = self.document().findBlockByNumber(block_number)
+
+            if not block.isValid():
+                continue
+
+            heading_blocks.add(block_number)
+            state = block.userData()
+            if not isinstance(state, _FoldingState):
+                state = _FoldingState()
+                block.setUserData(state)
+
+            section = _FoldingSection(
+                level=heading.level,
+                block_number=block_number,
+                end_block_number=self.blockCount(),
+                collapsed=state.collapsed,
+            )
+
+            while active_sections and active_sections[-1].level >= heading.level:
+                active_sections.pop().end_block_number = block_number
+
+            sections.append(section)
+            active_sections.append(section)
+
+        self._folding_sections = sections
+        self._folding_sections_by_block = {section.block_number: section for section in sections}
+        self._apply_folding_visibility(heading_blocks)
+        self._reveal_cursor_sections()
+
+    def _apply_folding_visibility(self, heading_blocks=None) -> None:
+        """Apply visibility from collapsed section ranges without changing text."""
+        if self._updating_folding:
+            return
+
+        self._updating_folding = True
+        collapsed_ends = []
+        sections_by_block = self._folding_sections_by_block
+        block = self.document().begin()
+        block_number = 0
+        dirty_start = None
+        dirty_end = 0
+
+        try:
+            while block.isValid():
+                while collapsed_ends and collapsed_ends[-1] <= block_number:
+                    collapsed_ends.pop()
+
+                visible = not collapsed_ends
+                if block.isVisible() != visible:
+                    block.setVisible(visible)
+                    block.setLineCount(1 if visible else 0)
+                    dirty_start = block.position() if dirty_start is None else dirty_start
+                    dirty_end = block.position() + block.length()
+
+                if heading_blocks is not None and block_number not in heading_blocks:
+                    if isinstance(block.userData(), _FoldingState):
+                        block.setUserData(None)
+
+                section = sections_by_block.get(block_number)
+                if section is not None and section.collapsed and section.has_content:
+                    collapsed_ends.append(section.end_block_number)
+
+                block = block.next()
+                block_number += 1
+        finally:
+            self._updating_folding = False
+
+        if dirty_start is not None:
+            self.document().markContentsDirty(dirty_start, dirty_end - dirty_start)
+
+        self.viewport().update()
+        self.line_number_area.update()
+
+    def _set_section_collapsed(self, section: _FoldingSection, collapsed: bool) -> None:
+        """Update a section's stored state and recalculate visible blocks."""
+        if not section.has_content or section.collapsed == collapsed:
+            return
+
+        section.collapsed = collapsed
+        block = self.document().findBlockByNumber(section.block_number)
+        state = block.userData()
+        if isinstance(state, _FoldingState):
+            state.collapsed = collapsed
+
+        self._apply_folding_visibility()
+
+    def _toggle_folding_at_y(self, y: int) -> bool:
+        """Toggle the heading indicator under a gutter coordinate."""
+        block = self.firstVisibleBlock()
+        top = round(self.blockBoundingGeometry(block).translated(self.contentOffset()).top())
+
+        while block.isValid() and top <= y:
+            height = round(self.blockBoundingRect(block).height())
+            if block.isVisible() and top <= y < top + height:
+                section = self._folding_sections_by_block.get(block.blockNumber())
+                if section is None or not section.has_content:
+                    return False
+
+                if not section.collapsed:
+                    if self._cursor_intersects_section_content(self.textCursor(), section):
+                        heading_cursor = QTextCursor(
+                            self.document().findBlockByNumber(section.block_number)
+                        )
+                        heading_cursor.movePosition(QTextCursor.MoveOperation.EndOfBlock)
+                        self.setTextCursor(heading_cursor)
+
+                self._set_section_collapsed(section, not section.collapsed)
+                return True
+
+            block = block.next()
+            top += height
+
+        return False
+
+    def _cursor_intersects_section_content(
+        self,
+        cursor: QTextCursor,
+        section: _FoldingSection,
+    ) -> bool:
+        """Return whether a cursor or selection reaches a section's folded content."""
+        heading = self.document().findBlockByNumber(section.block_number)
+        end_block = self.document().findBlockByNumber(section.end_block_number)
+        content_start = heading.position() + heading.length()
+        content_end = (
+            end_block.position() if end_block.isValid() else self.document().characterCount()
+        )
+
+        if cursor.hasSelection():
+            return cursor.selectionStart() < content_end and cursor.selectionEnd() > content_start
+
+        return content_start <= cursor.position() < content_end
+
+    def _expand_sections_for_cursor(self, cursor: QTextCursor, include_heading: bool) -> bool:
+        """Expand collapsed sections intersecting the cursor or its selection."""
+        if not include_heading and not cursor.hasSelection() and cursor.block().isVisible():
+            return False
+
+        if cursor.hasSelection():
+            start_block = self.document().findBlock(cursor.selectionStart()).blockNumber()
+            end_block = self.document().findBlock(cursor.selectionEnd()).blockNumber()
+        else:
+            start_block = end_block = cursor.blockNumber()
+
+        changed = False
+        for section in self._folding_sections:
+            if not section.collapsed:
+                continue
+
+            intersects_content = self._cursor_intersects_section_content(cursor, section)
+            intersects_heading = (
+                include_heading and start_block <= section.block_number <= end_block
+            )
+
+            if intersects_content or intersects_heading:
+                section.collapsed = False
+                block = self.document().findBlockByNumber(section.block_number)
+                state = block.userData()
+                if isinstance(state, _FoldingState):
+                    state.collapsed = False
+                changed = True
+
+        if changed:
+            self._apply_folding_visibility()
+
+        return changed
+
+    def _reveal_cursor_sections(self) -> None:
+        """Reveal folded content when cursor navigation or selection reaches it."""
+        if self._updating_folding:
+            return
+
+        self._expand_sections_for_cursor(self.textCursor(), include_heading=False)
+
+    def _prepare_edit_in_folded_section(self) -> None:
+        """Reveal folded content before an edit targets it or its heading."""
+        self._expand_sections_for_cursor(self.textCursor(), include_heading=True)
+
+    @staticmethod
+    def _is_editing_key(event: QKeyEvent) -> bool:
+        """Return whether a key event can change document text."""
+        if event.key() in (
+            Qt.Key.Key_Backspace,
+            Qt.Key.Key_Delete,
+            Qt.Key.Key_Tab,
+            Qt.Key.Key_Backtab,
+            Qt.Key.Key_Return,
+            Qt.Key.Key_Enter,
+        ):
+            return True
+
+        if any(
+            event.matches(sequence)
+            for sequence in (
+                QKeySequence.StandardKey.Cut,
+                QKeySequence.StandardKey.Paste,
+                QKeySequence.StandardKey.Undo,
+                QKeySequence.StandardKey.Redo,
+            )
+        ):
+            return True
+
+        modifiers = event.modifiers()
+        return bool(event.text()) and not modifiers & (
+            Qt.KeyboardModifier.ControlModifier | Qt.KeyboardModifier.MetaModifier
+        )
+
+    def insertFromMimeData(self, source: QMimeData) -> None:
+        """Reveal a folded target before inserting pasted content."""
+        self._prepare_edit_in_folded_section()
+        super().insertFromMimeData(source)
+
+    def inputMethodEvent(self, event: QInputMethodEvent) -> None:
+        """Reveal a folded target before committing input-method text."""
+        if event.commitString():
+            self._prepare_edit_in_folded_section()
+
+        super().inputMethodEvent(event)
+
+    def cut(self) -> None:
+        """Reveal a folded target before removing selected text."""
+        self._prepare_edit_in_folded_section()
+        super().cut()
+
+    def undo(self) -> None:
+        """Reveal a folded target before undoing a document edit."""
+        self._prepare_edit_in_folded_section()
+        super().undo()
+
+    def redo(self) -> None:
+        """Reveal a folded target before redoing a document edit."""
+        self._prepare_edit_in_folded_section()
+        super().redo()
+
     @staticmethod
     def _normalize_search_text(
         text: str,
@@ -519,7 +810,7 @@ class CodeEditor(QPlainTextEdit):
         font_metrics = self.line_number_area.fontMetrics()
         digit_width = font_metrics.horizontalAdvance("9")
 
-        return 12 + digit_width * digits
+        return _FOLDING_INDICATOR_WIDTH + 12 + digit_width * digits
 
     def update_line_number_area_width(self, _block_count=0):
         """Reserve space for the line number area."""
@@ -562,10 +853,7 @@ class CodeEditor(QPlainTextEdit):
 
         font_metrics = painter.fontMetrics()
 
-        painter.fillRect(
-            event.rect(),
-            QColor(0, 0, 0, 0),
-        )
+        painter.fillRect(event.rect(), self._gutter_background)
 
         block = self.firstVisibleBlock()
         block_number = block.blockNumber()
@@ -575,6 +863,8 @@ class CodeEditor(QPlainTextEdit):
         bottom = top + round(self.blockBoundingRect(block).height())
 
         while block.isValid() and top <= event.rect().bottom():
+            section = self._folding_sections_by_block.get(block_number)
+
             if block.isVisible() and bottom >= event.rect().top():
                 line_number = str(block_number + 1)
 
@@ -591,10 +881,42 @@ class CodeEditor(QPlainTextEdit):
                 else:
                     painter.setPen(self._gutter_foreground)
 
+                if section is not None and section.has_content:
+                    center_x = _FOLDING_INDICATOR_WIDTH // 2
+                    center_y = top + font_metrics.height() // 2
+                    painter.setPen(self._gutter_foreground)
+
+                    if section.collapsed:
+                        painter.drawLine(
+                            center_x - 2,
+                            center_y - 4,
+                            center_x + 2,
+                            center_y,
+                        )
+                        painter.drawLine(
+                            center_x + 2,
+                            center_y,
+                            center_x - 2,
+                            center_y + 4,
+                        )
+                    else:
+                        painter.drawLine(
+                            center_x - 4,
+                            center_y - 2,
+                            center_x,
+                            center_y + 2,
+                        )
+                        painter.drawLine(
+                            center_x,
+                            center_y + 2,
+                            center_x + 4,
+                            center_y - 2,
+                        )
+
                 painter.drawText(
-                    0,
+                    _FOLDING_INDICATOR_WIDTH,
                     top,
-                    self.line_number_area.width() - 6,
+                    self.line_number_area.width() - _FOLDING_INDICATOR_WIDTH - 6,
                     font_metrics.height(),
                     Qt.AlignmentFlag.AlignRight,
                     line_number,
@@ -609,6 +931,16 @@ class CodeEditor(QPlainTextEdit):
                     font_metrics.height(),
                     separator_color,
                 )
+
+            if section is not None and section.collapsed and section.has_content:
+                block_number = section.end_block_number
+                block = self.document().findBlockByNumber(block_number)
+                if not block.isValid():
+                    break
+
+                top = bottom
+                bottom = top + round(self.blockBoundingRect(block).height())
+                continue
 
             block = block.next()
             block_number += 1
@@ -666,6 +998,7 @@ class CodeEditor(QPlainTextEdit):
 
     def _wrap_selection(self, prefix: str, suffix: str) -> None:
         """Toggle Markdown formatting while preserving other emphasis."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
 
         if not cursor.hasSelection():
@@ -810,6 +1143,7 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_link(self) -> None:
         """Insert a Markdown link with the text, URL, and hover title format."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         start = cursor.selectionStart()
         selected_text = cursor.selectedText().replace("\u2029", "\n")
@@ -844,16 +1178,19 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_line_break(self) -> None:
         """Insert a Markdown line break tag."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         cursor.insertText("<br>")
 
     def insert_hidden_comment(self) -> None:
         """Insert a Markdown hidden comment."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         cursor.insertText("[hidden comment]: #")
 
     def insert_blockquote(self) -> None:
         """Prefix the current selection or cursor with a Markdown blockquote."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
 
         if cursor.hasSelection():
@@ -882,11 +1219,13 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_horizontal_rule(self) -> None:
         """Insert a Markdown horizontal rule at the current cursor position."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         cursor.insertText("---")
 
     def insert_fenced_code_block(self) -> None:
         """Insert a Markdown fenced code block at the current cursor position."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         start = cursor.position()
         inserted = "```\n\n```"
@@ -904,6 +1243,7 @@ class CodeEditor(QPlainTextEdit):
         if not 1 <= level <= 6:
             raise ValueError("Heading level must be between 1 and 6.")
 
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         block = cursor.block()
         block_text = block.text()
@@ -955,6 +1295,7 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_task_list(self) -> None:
         """Convert selected lines to task items or insert a prompted task list."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
 
         if cursor.hasSelection():
@@ -985,6 +1326,7 @@ class CodeEditor(QPlainTextEdit):
 
     def toggle_task_completion(self) -> None:
         """Toggle task completion on the current line or selected lines."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         start_block = self.document().findBlock(cursor.selectionStart())
         end_position = cursor.selectionEnd() if cursor.hasSelection() else cursor.position()
@@ -1034,6 +1376,7 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_ordered_list(self) -> None:
         """Insert or reformat a numbered Markdown list from the selection or prompt."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
 
         if cursor.hasSelection():
@@ -1070,6 +1413,7 @@ class CodeEditor(QPlainTextEdit):
 
     def insert_unordered_list(self) -> None:
         """Insert or strip list formatting from the selection or prompt."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
 
         if cursor.hasSelection():
@@ -1108,6 +1452,7 @@ class CodeEditor(QPlainTextEdit):
         formatter: callable,
     ) -> None:
         """Insert a list using the current line content when present."""
+        self._prepare_edit_in_folded_section()
         cursor = self.textCursor()
         block = cursor.block()
         current_text = block.text().strip()
@@ -1208,6 +1553,9 @@ class CodeEditor(QPlainTextEdit):
     def keyPressEvent(self, event: QKeyEvent) -> None:
         """Handle keyboard input and standardize manual line breaks."""
         modifiers = event.modifiers()
+
+        if self._is_editing_key(event):
+            self._prepare_edit_in_folded_section()
 
         # Handle indentation shortcuts.
         if event.key() == Qt.Key.Key_Tab and modifiers == Qt.KeyboardModifier.NoModifier:

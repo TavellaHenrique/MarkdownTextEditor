@@ -6,6 +6,7 @@ A simple desktop application for editing Markdown files with a real-time HTML pr
 
 - Open Markdown (.md) files
 - Edit Markdown content
+- Fold and expand Markdown heading sections from the editor gutter
 - Preview rendered HTML in real time
 - Save and save as Markdown file
 - Keyboard shortcuts for file operations
