@@ -10,6 +10,7 @@ from PySide6.QtGui import (
     QKeySequence,
     QPainter,
     QPalette,
+    QPen,
     QTextBlockUserData,
     QTextCursor,
     QTextFormat,
@@ -884,7 +885,9 @@ class CodeEditor(QPlainTextEdit):
                 if section is not None and section.has_content:
                     center_x = _FOLDING_INDICATOR_WIDTH // 2
                     center_y = top + font_metrics.height() // 2
-                    painter.setPen(self._gutter_foreground)
+                    chevron_pen = QPen(self._gutter_foreground)
+                    chevron_pen.setWidth(2)
+                    painter.setPen(chevron_pen)
 
                     if section.collapsed:
                         painter.drawLine(
